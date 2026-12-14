@@ -1,18 +1,12 @@
 {
-  "name": "crushpic-pro-action",
-  "version": "1.0.0",
-  "description": "GitHub Action kompresi gambar premium",
-  "main": "dist/index.js",
+  "name": "crushpic-action",
+  "version": "1.1.0",
+  "private": true,
+  "main": "src/index.js",
   "scripts": {
-    "build": "ncc build src/index.js -o dist",
-    "test": "node src/index.js"
+    "test": "node test.js"
   },
   "dependencies": {
-    "@actions/core": "^1.11.1",
-    "@actions/glob": "^0.4.0",
-    "sharp": "^0.33.3"
-  },
-  "devDependencies": {
-    "@vercel/ncc": "^0.38.1"
+    "sharp": "0.33.5"
   }
 }

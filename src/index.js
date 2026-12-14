@@ -1,87 +1,40 @@
-const core = require('@actions/core');
-const glob = require('@actions/glob');
-const fs = require('fs');
-const path = require('path');
-const sharp = require('sharp');
-
-async function checkProLicense() {
-  // Cek via GitHub Marketplace API - untuk demo cek ENV
-  // Real: panggil https://api.github.com/marketplace_listing/accounts/{ownerId}
-  const proKey = core.getInput('pro-key');
-  if (proKey && proKey.startsWith('pro_')) return true;
-  // Jika di-install dari Marketplace dengan plan berbayar, GitHub akan set secret otomatis
-  // Kita cek env GITHUB_MARKETPLACE_PLAN
-  if (process.env.GITHUB_MARKETPLACE_PLAN && process.env.GITHUB_MARKETPLACE_PLAN !== 'free') return true;
-  // Fallback untuk testing: jika ada file .pro di repo = Pro
-  return fs.existsSync('.pro-license');
-}
-
-async function run() {
-  try {
-    const pattern = core.getInput('path') || './images';
-    const quality = parseInt(core.getInput('quality') || '80');
-    const convertWebp = core.getInput('convert-webp') === 'true';
-    const convertAvif = core.getInput('avif') === 'true';
-    
-    const isPro = await checkProLicense();
-    console.log(isPro ? '🔥 Mode PRO aktif - Unlimited' : '🆓 Mode FREE - Limit 100 images');
-
-    if (!isPro && (convertWebp || convertAvif)) {
-      core.setFailed('Fitur WebP/AVIF hanya untuk Pro. Upgrade di GitHub Marketplace: $15/mo');
-      return;
-    }
-
-    const globber = await glob.create(`${pattern}/**/*.{jpg,jpeg,png,webp}`, { followSymbolicLinks: false });
-    const files = await globber.glob();
-    
-    if (!isPro && files.length > 100) {
-      core.setFailed(`Free limit 100 images, kamu punya ${files.length}. Upgrade ke Pro untuk unlimited. https://github.com/marketplace/actions/crushpic-pro`);
-      return;
-    }
-
-    let totalSaved = 0;
-    let count = 0;
-
-    for (const file of files.slice(0, isPro ? files.length : 100)) {
-      const originalSize = fs.statSync(file).size;
-      const ext = path.extname(file).toLowerCase();
-      let pipeline = sharp(file);
-      
-      if (ext === '.jpg' || ext === '.jpeg') {
-        pipeline = pipeline.jpeg({ quality, mozjpeg: true });
-      } else if (ext === '.png') {
-        pipeline = pipeline.png({ quality, compressionLevel: 9 });
-      } else if (ext === '.webp') {
-        pipeline = pipeline.webp({ quality });
-      }
-
-      const buffer = await pipeline.toBuffer();
-      if (convertWebp && isPro) {
-        const webpPath = file.replace(/\.(jpg|jpeg|png)$/i, '.webp');
-        await sharp(buffer).webp({ quality }).toFile(webpPath);
-      }
-      
-      fs.writeFileSync(file, buffer);
-      const newSize = buffer.length;
-      totalSaved += (originalSize - newSize);
-      count++;
-      console.log(`✅ ${path.basename(file)}: ${originalSize} -> ${newSize} (saved ${originalSize - newSize})`);
-    }
-
-    core.setOutput('compressed-count', count);
-    core.setOutput('saved-bytes', totalSaved);
-    core.summary.addHeading('CrushPic Pro Result').addTable([
-      [{data: 'Status', header: true}, {data: isPro ? 'PRO' : 'FREE', header: true}],
-      ['Compressed', `${count} images`],
-      ['Saved', `${(totalSaved/1024).toFixed(2)} KB`],
-      ['Quality', `${quality}%`]
-    ]).write();
-
-    console.log(`🎉 Selesai! ${count} gambar, hemat ${(totalSaved/1024/1024).toFixed(2)} MB`);
-    
-  } catch (error) {
-    core.setFailed(error.message);
+"use strict";
+const fs=require("node:fs");
+const path=require("node:path");
+const sharp=require("sharp");
+async function optimize(root,folder,quality,limit){
+ const base=fs.realpathSync(root),dir=fs.realpathSync(path.resolve(base,folder));
+ if(dir!==base&&!dir.startsWith(base+path.sep))throw Error("Folder outside workspace");
+ if(!Number.isInteger(quality)||quality<1||quality>100||!Number.isInteger(limit)||limit<1||limit>1000)throw Error("Invalid quality or limit");
+ let changed=0,saved=0,seen=0;
+ async function walk(d){
+  for(const ent of fs.readdirSync(d,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){
+   if(seen>=limit)return;
+   if(ent.isSymbolicLink()||[".git","node_modules"].includes(ent.name))continue;
+   const p=path.join(d,ent.name);
+   if(ent.isDirectory()){await walk(p);continue;}
+   if(!ent.isFile()||!/\.(jpe?g|png|webp)$/i.test(ent.name))continue;
+   seen++;
+   const stat=fs.statSync(p);if(stat.size>25*1024*1024||stat.nlink!==1)continue;
+   let pipeline=sharp(p,{limitInputPixels:25000000});
+   const meta=await pipeline.metadata();
+   if((meta.pages||1)>1)continue;
+   pipeline=pipeline.rotate();
+   const ext=path.extname(p).toLowerCase();
+   const buf=await (ext===".png"?pipeline.png({compressionLevel:9}):ext===".webp"?pipeline.webp({quality}):pipeline.jpeg({quality,mozjpeg:true})).toBuffer();
+   if(buf.length>=stat.size)continue;
+   const temp=p+".crushpic-tmp-"+process.pid;
+   try{fs.writeFileSync(temp,buf,{flag:"wx",mode:stat.mode&0o777});fs.renameSync(temp,p);}finally{if(fs.existsSync(temp))fs.unlinkSync(temp);}
+   changed++;saved+=stat.size-buf.length;
   }
+ }
+ await walk(dir);return {seen,changed,saved};
 }
-
-run();
+async function run(){
+ if(process.env.CONVERT_WEBP==="true"||process.env.CONVERT_AVIF==="true")throw Error("Conversion is not implemented in this edition");
+ const r=await optimize(process.env.GITHUB_WORKSPACE||process.cwd(),process.env.IMAGE_PATH||"./images",Number(process.env.QUALITY||80),Number(process.env.LIMIT||100));
+ console.log(JSON.stringify(r));
+ if(process.env.GITHUB_OUTPUT)fs.appendFileSync(process.env.GITHUB_OUTPUT,"compressed-count="+r.changed+"\nsaved-bytes="+r.saved+"\n");
+}
+module.exports={optimize};
+if(require.main===module)run().catch(e=>{console.error(e.message);process.exitCode=1;});

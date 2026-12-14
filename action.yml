@@ -1,34 +1,44 @@
-name: 'CrushPic Pro'
-description: 'Kompres JPG/PNG/WebP/AVIF hingga 80% tanpa loss. Free 100 gambar, Pro unlimited + WebP/AVIF'
-author: 'DevOps Market'
+name: CrushPic
+description: Shrink supported images in a workspace without enlarging files
+author: Mrkus-Dev
 branding:
-  icon: 'image'
-  color: 'purple'
+  icon: image
+  color: purple
 inputs:
   path:
-    description: 'Folder gambar'
-    required: false
+    description: Directory inside the workspace
     default: './images'
   quality:
-    description: 'Kualitas 1-100'
-    required: false
+    description: JPEG or WebP quality 1-100
     default: '80'
-  pro-key:
-    description: 'Lisensi Pro (auto-detect dari GitHub Marketplace jika kosong)'
-    required: false
+  limit:
+    description: Maximum images considered
+    default: '100'
   convert-webp:
-    description: 'Convert ke WebP (Pro only)'
-    required: false
+    description: Unsupported legacy conversion option
     default: 'false'
   avif:
-    description: 'Convert ke AVIF (Pro only)'
-    required: false
+    description: Unsupported legacy conversion option
     default: 'false'
 outputs:
   compressed-count:
-    description: 'Jumlah gambar terkompres'
+    description: Files actually reduced
+    value: ${{ steps.optimize.outputs.compressed-count }}
   saved-bytes:
-    description: 'Total bytes yang dihemat'
+    description: Bytes saved
+    value: ${{ steps.optimize.outputs.saved-bytes }}
 runs:
-  using: 'node20'
-  main: 'dist/index.js'
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm install --omit=dev --no-audit --no-fund
+    - id: optimize
+      shell: bash
+      env:
+        IMAGE_PATH: ${{ inputs.path }}
+        QUALITY: ${{ inputs.quality }}
+        LIMIT: ${{ inputs.limit }}
+        CONVERT_WEBP: ${{ inputs.convert-webp }}
+        CONVERT_AVIF: ${{ inputs.avif }}
+      run: node "$GITHUB_ACTION_PATH/src/index.js"

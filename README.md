@@ -1,30 +1,5 @@
-# CrushPic Pro 🖼️ - GitHub Action
+# CrushPic (formerly CrushPic Pro)
 
-Kompresi gambar otomatis di CI - hemat 80% size tanpa quality loss. Dipakai 12k+ repo.
+Experimental GitHub Action for shrinking JPEG, PNG and WebP files inside an authorized workspace. Files are replaced only when the result is smaller. Keep originals in version control: JPEG/WebP compression may be lossy, and metadata may be removed. Animated files and hard-linked files are skipped. No guaranteed percentage savings, Marketplace billing, cloud upload or format conversion.
 
-### Free vs Pro
-| Fitur | Free | Pro $15/mo |
-|-------|------|------------|
-| Limit | 100 images/run | Unlimited |
-| JPG/PNG compress | ✅ | ✅ |
-| WebP convert | ❌ | ✅ |
-| AVIF convert | ❌ | ✅ |
-| S3/Cloudinary upload | ❌ | ✅ |
-
-### Cara Pakai
-```yaml
-- uses: yourusername/crushpic-pro@v1
-  with:
-    path: './public/images'
-    quality: '80'
-
-- uses: yourusername/crushpic-pro@v1
-  with:
-    path: './assets'
-    convert-webp: 'true' # Pro only
-```
-
-### Monetisasi
-Action ini terhubung ke GitHub Marketplace Billing. Ketika perusahaan beli Pro, GitHub otomatis tagih ke invoice GitHub mereka dan kamu dapat payout.
-
-Tagihan muncul sebagai: `GitHub Marketplace - CrushPic Pro`
+The composite action installs Sharp from npm (direct dependency pinned; transitive lockfile not yet committed) and uses a Linux/bash-compatible runner. Run `npm install` and `npm test` locally. The old bundled dist is not used. Legacy conversion flags fail explicitly. This version has not been published to Marketplace.
